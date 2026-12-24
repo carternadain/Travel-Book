@@ -2,14 +2,16 @@
 
 import { useEffect, useState } from "react";
 import { Cloud, CloudAlert, CloudCheck, CloudOff, Loader2, LogOut } from "lucide-react";
-import { loadSync, rememberSync, resumeSync, syncAvailable, useSyncStatus, type SyncStatus } from "@/lib/sync/status";
+import { hasAccounts, loadSync, rememberSync, resumeSync, useSyncStatus, type SyncStatus } from "@/lib/sync/status";
+import { PairPanel } from "./PairPanel";
 import { inputClass, Labeled, Sheet } from "./Sheet";
 import { Button } from "./ui";
 
-const LABEL: Record<SyncStatus["phase"], string> = {
+export const LABEL: Record<SyncStatus["phase"], string> = {
   off: "Sync is off",
   signedout: "Sync is off",
   connecting: "Connecting",
+  waiting: "Waiting for your other device",
   syncing: "Syncing",
   synced: "Up to date",
   offline: "Offline. Your changes sync when you're back.",
@@ -20,22 +22,21 @@ const LABEL: Record<SyncStatus["phase"], string> = {
 export function SyncButton({ className }: { className: string }) {
   const s = useSyncStatus();
   const [open, setOpen] = useState(false);
-  if (!syncAvailable) return null;
-  const on = !!s.email;
-  const Icon = !on ? Cloud : s.phase === "error" ? CloudAlert : s.phase === "offline" ? CloudOff : s.phase === "synced" ? CloudCheck : Loader2;
+  const on = !!s.email || !!s.mode;
+  const Icon = !on ? Cloud : s.phase === "error" ? CloudAlert : s.phase === "offline" ? CloudOff : s.phase === "synced" ? CloudCheck : s.phase === "waiting" ? Cloud : Loader2;
   return (
     <>
       <button type="button" onClick={() => setOpen(true)} aria-label={`Sync: ${LABEL[s.phase]}`} title={LABEL[s.phase]} className={className}>
         <Icon size={18} aria-hidden className={Icon === Loader2 ? "animate-spin" : s.phase === "error" && on ? "text-accent-ink" : on ? "text-sea" : ""} />
       </button>
-      <Sheet open={open} title={on ? "Sync" : "Sync your phone and PC"} onClose={() => setOpen(false)}>
-        {on ? <Account s={s} /> : <SignIn />}
+      <Sheet open={open} title={s.email ? "Sync" : "Sync your phone and PC"} onClose={() => setOpen(false)}>
+        {s.mode || !hasAccounts ? <PairPanel s={s} /> : on ? <Account s={s} /> : <SignIn />}
       </Sheet>
     </>
   );
 }
 
-/** Picks sync back up on every visit once you've signed in. */
+/** Picks sync back up on every visit once you've set it up. */
 export function SyncResume() {
   useEffect(resumeSync, []);
   return null;

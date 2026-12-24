@@ -40,12 +40,18 @@ your photos.
 | Stay / food / transport | Per-day averages from traveler budget guides | Estimate |
 
 None of these need API keys and nothing costs money. All your data stays on your device
-(settings, notes and trips in `localStorage`, photos in IndexedDB) unless you switch on sync.
+(settings, notes and trips in `localStorage`, photos in IndexedDB) unless you sync it with another of your own.
 
 ## Sync between devices
 
-Optional, and free on Firebase's Spark plan (1 GB stored, no card needed). Your data goes into
-a Firebase project that you own. To set it up once:
+**Pairing (works out of the box).** Tap the cloud in the top bar, choose *Start on this device*, and scan the
+QR code with your other device (or type the 12-letter code). No account and no database: the two talk
+directly to each other over WebRTC, encrypted with a key made from the code. They sync **while the app is open on
+both at the same time**. Edits made apart are merged next time (`lib/sync/merge.ts`; `npm test` covers the rules).
+The free [PeerJS](https://peerjs.com) service introduces the devices but can't read what they send.
+
+**With an account (optional).** To sync without having both open, your data has to wait somewhere online. The app
+supports a Firebase project that you own, free on the Spark plan (1 GB stored, no card needed). Set up once:
 
 1. At [console.firebase.google.com](https://console.firebase.google.com), create a project. Analytics isn't needed.
 2. **Authentication → Get started → Email/Password → Enable.**
@@ -55,8 +61,7 @@ a Firebase project that you own. To set it up once:
 5. **Project settings → Your apps → Web (`</>`)**, register an app, and copy the `firebaseConfig` values into
    `PROJECT` in `lib/sync/config.ts`. These values aren't secret, so they're fine to commit.
 
-A cloud button then appears in the top bar. Create an account on one device and sign in with it on the other.
-Edits made on two devices at once, or offline, are merged (`lib/sync/merge.ts`; `npm test` covers the rules).
+The cloud button then offers sign-in instead of pairing.
 
 ## Run it
 

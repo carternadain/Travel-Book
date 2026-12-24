@@ -69,7 +69,7 @@ export function MemoryBook() {
       return;
     }
     const n = backup.memories!.length;
-    if (!confirm(`Replace everything in this browser with this backup (${n} place${n === 1 ? "" : "s"}, ${backup.journeys?.length ?? 0} trips)?${sync.email ? " Your other synced devices will be replaced too." : ""}`)) return;
+    if (!confirm(`Replace everything in this browser with this backup (${n} place${n === 1 ? "" : "s"}, ${backup.journeys?.length ?? 0} trips)?${sync.email || sync.mode ? " Your other synced devices will be replaced too." : ""}`)) return;
     setBusy(true);
     try {
       await restoreBackup(backup);
@@ -125,7 +125,7 @@ export function MemoryBook() {
           />
         </div>
         <p className="mt-3 text-xs text-faint">
-          {sync.email ? "Synced to your account." : "Saved on this device only."} A backup is one file with your trips, notes and photos.
+          {sync.email ? "Synced to your account." : sync.mode ? "Saved on this device and the ones you've paired." : "Saved on this device only."} A backup is one file with your trips, notes and photos.
         </p>
         <p className="mt-1 text-sm font-medium text-txt" role="status">
           {msg}
