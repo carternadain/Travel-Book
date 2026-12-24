@@ -52,7 +52,8 @@ export type State = {
 
 const KEY = "tb-state-v1";
 
-function seed(): State {
+/** A brand-new book. */
+export function seed(): State {
   return {
     settings: { home: "PHX", style: "mid", currency: "USD" },
     memories: SEED_MEMORIES.map((m, i) => ({
@@ -68,6 +69,7 @@ function seed(): State {
 }
 
 let state: State | null = null;
+let stored = true; // did the last save reach the disk?
 const listeners = new Set<() => void>();
 
 function load(): State {
@@ -90,15 +92,16 @@ function save(next: State) {
   state = next;
   try {
     localStorage.setItem(KEY, JSON.stringify(next));
+    stored = true;
   } catch {
-    /* ignore quota errors; state still lives in memory */
+    stored = false; // over quota: state still lives in memory
   }
   listeners.forEach((l) => l());
 }
 
 const SERVER: State = seed();
 
-function subscribe(cb: () => void) {
+export function subscribe(cb: () => void) {
   listeners.add(cb);
   const onStorage = (e: StorageEvent) => {
     if (e.key === KEY) {
@@ -158,6 +161,11 @@ export const actions = {
     save({ ...s, journeys: s.journeys.filter((j) => j.id !== id) });
   },
   snapshot: (): State => load(),
+  isStored: () => stored,
+  /** Changes that came from another device. */
+  applySync(fn: (s: State) => State) {
+    save(fn(load()));
+  },
   /** Replace everything with a backup. Older backups without trips still load. */
   restore(parsed: Partial<State>) {
     save({

@@ -56,7 +56,7 @@ function TripList({ journeys, missing }: { journeys: Journey[]; missing: boolean
         <p className="mt-3 max-w-lg text-[16px] text-dim">
           Your day plan, bookings, budget, to-dos and phrasebook, in one place that works without signal.
         </p>
-        {missing && <p className="mt-4 text-sm font-medium text-accent-ink">That trip isn&apos;t in this browser. Trips are saved on the device you made them on.</p>}
+        {missing && <p className="mt-4 text-sm font-medium text-accent-ink">That trip isn&apos;t in this browser. It may be on another device, or deleted.</p>}
         <Button className="mt-6" onClick={() => setAdding(true)}>
           <Plus size={16} aria-hidden /> New trip
         </Button>

@@ -18,6 +18,7 @@ import { money } from "@/lib/format";
 import { buildTrip, DEFAULT_INTERESTS, MONTHS_LONG, tripDates } from "@/lib/planner";
 import { journeyFromTrip } from "@/lib/journey";
 import { exportBackup, readBackup, restoreBackup } from "@/lib/backup";
+import { useSyncStatus } from "@/lib/sync/status";
 import { CitySearch } from "./CitySearch";
 import { Sheet } from "./Sheet";
 import { WikiImage } from "./WikiImage";
@@ -36,6 +37,7 @@ export function MemoryBook() {
   const [adding, setAdding] = useState(false);
   const [busy, setBusy] = useState(false);
   const [msg, setMsg] = useState("");
+  const sync = useSyncStatus();
   const fileRef = useRef<HTMLInputElement>(null);
 
   const countries = new Set(memories.map((m) => m.countryCode)).size;
@@ -67,7 +69,7 @@ export function MemoryBook() {
       return;
     }
     const n = backup.memories!.length;
-    if (!confirm(`Replace everything in this browser with this backup (${n} place${n === 1 ? "" : "s"}, ${backup.journeys?.length ?? 0} trips)?`)) return;
+    if (!confirm(`Replace everything in this browser with this backup (${n} place${n === 1 ? "" : "s"}, ${backup.journeys?.length ?? 0} trips)?${sync.email ? " Your other synced devices will be replaced too." : ""}`)) return;
     setBusy(true);
     try {
       await restoreBackup(backup);
@@ -123,7 +125,7 @@ export function MemoryBook() {
           />
         </div>
         <p className="mt-3 text-xs text-faint">
-          Saved on this device only. A backup is one file with your trips, notes and photos.
+          {sync.email ? "Synced to your account." : "Saved on this device only."} A backup is one file with your trips, notes and photos.
         </p>
         <p className="mt-1 text-sm font-medium text-txt" role="status">
           {msg}

@@ -7,6 +7,7 @@ import { motion } from "motion/react";
 import { BookHeart, Compass, ListChecks, Luggage, Search, Sparkles, Tent } from "lucide-react";
 import { Hanko } from "./Japan";
 import { CommandPalette } from "./CommandPalette";
+import { SyncButton } from "./SyncButton";
 
 const TABS = [
   { href: "/", label: "Discover", short: "Discover", Icon: Compass },
@@ -92,8 +93,9 @@ export function Nav() {
             aria-label="Search trips"
           >
             <Search size={15} aria-hidden />
-            <kbd className="hidden rounded-md bg-panel2 px-1.5 py-0.5 font-sans text-[11px] text-faint lg:inline">{mac ? "⌘" : "Ctrl"} K</kbd>
+            <kbd className="hidden rounded-md bg-panel2 px-1.5 py-0.5 font-sans text-[11px] text-faint xl:inline">{mac ? "⌘" : "Ctrl"} K</kbd>
           </button>
+          <SyncButton className="grid h-10 w-10 place-items-center rounded-full text-dim transition-colors hover:text-txt" />
         </motion.nav>
       </header>
 
@@ -103,14 +105,17 @@ export function Nav() {
           <Hanko size={28} />
           <span className="font-display text-lg">Travel Book</span>
         </Link>
-        <button
-          type="button"
-          onClick={() => setSearch(true)}
-          aria-label="Search trips"
-          className="grid h-11 w-11 place-items-center rounded-full border border-edge bg-panel text-dim active:scale-95"
-        >
-          <Search size={18} aria-hidden />
-        </button>
+        <span className="flex gap-2">
+          <SyncButton className="grid h-11 w-11 place-items-center rounded-full border border-edge bg-panel text-dim active:scale-95" />
+          <button
+            type="button"
+            onClick={() => setSearch(true)}
+            aria-label="Search trips"
+            className="grid h-11 w-11 place-items-center rounded-full border border-edge bg-panel text-dim active:scale-95"
+          >
+            <Search size={18} aria-hidden />
+          </button>
+        </span>
       </div>
 
       {/* Phone: bottom tab bar */}

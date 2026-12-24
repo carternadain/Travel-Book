@@ -6,10 +6,12 @@
     "dev": "next dev",
     "build": "next build",
     "postbuild": "node scripts/postbuild.mjs",
-    "start": "npx serve out"
+    "start": "npx serve out",
+    "test": "node --test lib/sync/merge.test.mjs"
   },
   "dependencies": {
     "cobe": "^2.0.1",
+    "firebase": "^12.19.0",
     "leaflet": "^1.9.4",
     "lucide-react": "^1.55.0",
     "motion": "^14.1.0",

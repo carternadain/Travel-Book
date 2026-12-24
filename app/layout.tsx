@@ -2,6 +2,7 @@ import type { Metadata, Viewport } from "next";
 import { Inter, Shippori_Mincho } from "next/font/google";
 import { Nav } from "@/components/Nav";
 import { Offline } from "@/components/Offline";
+import { SyncResume } from "@/components/SyncButton";
 import { Providers } from "@/components/Providers";
 import { ScrollProgress } from "@/components/motion";
 import { Seigaiha } from "@/components/Japan";
@@ -32,6 +33,7 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
       <body className="grain min-h-dvh">
         <Providers>
           <Offline />
+          <SyncResume />
           <ScrollProgress />
           <Nav />
           <main className="mx-auto w-full max-w-6xl px-4 pb-8 pt-4 sm:px-6 md:pt-24">{children}</main>

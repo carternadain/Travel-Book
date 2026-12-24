@@ -39,8 +39,24 @@ your photos.
 | Other flights | Distance-based estimate. The app links to Google Flights for real fares | Estimate |
 | Stay / food / transport | Per-day averages from traveler budget guides | Estimate |
 
-None of these need API keys and nothing costs money. All your data stays on your device:
-settings, notes and trips in `localStorage`, photos in IndexedDB.
+None of these need API keys and nothing costs money. All your data stays on your device
+(settings, notes and trips in `localStorage`, photos in IndexedDB) unless you switch on sync.
+
+## Sync between devices
+
+Optional, and free on Firebase's Spark plan (1 GB stored, no card needed). Your data goes into
+a Firebase project that you own. To set it up once:
+
+1. At [console.firebase.google.com](https://console.firebase.google.com), create a project. Analytics isn't needed.
+2. **Authentication → Get started → Email/Password → Enable.**
+3. **Firestore Database → Create database**, in *production mode*, in a location near you.
+4. In Firestore's **Rules** tab, replace everything with [`firestore.rules`](firestore.rules) and **Publish**.
+   This is what stops anyone else reading your book.
+5. **Project settings → Your apps → Web (`</>`)**, register an app, and copy the `firebaseConfig` values into
+   `PROJECT` in `lib/sync/config.ts`. These values aren't secret, so they're fine to commit.
+
+A cloud button then appears in the top bar. Create an account on one device and sign in with it on the other.
+Edits made on two devices at once, or offline, are merged (`lib/sync/merge.ts`; `npm test` covers the rules).
 
 ## Run it
 

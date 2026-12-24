@@ -54,8 +54,32 @@ export async function deletePhoto(id: string) {
   await tx("readwrite", (s) => s.delete(id));
 }
 
+const arrivals = new Set<(id: string) => void>();
+
+/** Store a photo that came from a backup or another device. */
 export async function putPhoto(id: string, blob: Blob) {
   await tx("readwrite", (s) => s.put(blob, id));
+  arrivals.forEach((cb) => cb(id));
+}
+
+/** Smaller copy for upload: the free database takes at most 1 MB per item. */
+export async function shrink(blob: Blob, maxBytes: number): Promise<Blob | null> {
+  let out = blob;
+  for (const [size, quality] of [[1800, 0.8], [1500, 0.75], [1200, 0.7], [900, 0.6]]) {
+    if (out.size <= maxBytes) return out;
+    try {
+      const bmp = await createImageBitmap(blob);
+      const k = Math.min(1, size / Math.max(bmp.width, bmp.height));
+      const canvas = document.createElement("canvas");
+      canvas.width = Math.round(bmp.width * k);
+      canvas.height = Math.round(bmp.height * k);
+      canvas.getContext("2d")!.drawImage(bmp, 0, 0, canvas.width, canvas.height);
+      out = (await new Promise<Blob | null>((res) => canvas.toBlob(res, "image/jpeg", quality))) ?? out;
+    } catch {
+      return null; // a format this browser can't open
+    }
+  }
+  return out.size <= maxBytes ? out : null;
 }
 
 const urls = new Map<string, string>();
@@ -66,14 +90,20 @@ export function usePhotoURL(id: string | undefined) {
     if (!id) return setUrl(undefined);
     if (urls.has(id)) return setUrl(urls.get(id));
     let live = true;
-    getPhoto(id).then((b) => {
-      if (!b || !live) return;
-      const u = URL.createObjectURL(b);
-      urls.set(id, u);
-      setUrl(u);
-    });
+    const show = () =>
+      getPhoto(id).then((b) => {
+        if (!b || !live) return;
+        const u = urls.get(id) ?? URL.createObjectURL(b);
+        urls.set(id, u);
+        setUrl(u);
+      });
+    // Photos from another device can turn up after the page is already open.
+    const arrived = (x: string) => void (x === id && show());
+    arrivals.add(arrived);
+    show();
     return () => {
       live = false;
+      arrivals.delete(arrived);
     };
   }, [id]);
   return url;
