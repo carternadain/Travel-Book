@@ -6,10 +6,13 @@ import type { CostKey } from "@/lib/planner";
 import { diffDays, fmtDay, today } from "@/lib/dates";
 import { cash, money } from "@/lib/format";
 import { BOOKING_COST, COST_KEYS, COST_LABEL, journeyEnd, phaseOf, spendByCat, sumCats, type Expense, type Journey } from "@/lib/journey";
+import { ME, myShare } from "@/lib/split";
 import { fromUSD, toUSD, useRates, type Rates } from "@/lib/live";
 import { selectSettings, uid, useStore } from "@/lib/store";
 import { inputClass, Labeled } from "../Sheet";
 import { Button, Chip } from "../ui";
+import { SplitFields, whoPaid } from "./SplitFields";
+import { Together } from "./Together";
 import type { Update } from "./JourneyView";
 
 // Same colours as the planner's cost bar, so a category always looks the same.
@@ -38,10 +41,10 @@ export function Money({ j, update }: { j: Journey; update: Update }) {
   const daysLeft = phase === "past" ? 0 : diffDays(phase === "now" ? now : j.start, journeyEnd(j)) + 1;
 
   const log = [
-    ...j.expenses.map((e) => ({ id: e.id, date: e.date, title: e.note || COST_LABEL[e.cat], cat: e.cat, amount: e.amount, currency: e.currency, usd: e.usd, own: true })),
+    ...j.expenses.map((e) => ({ id: e.id, date: e.date, title: e.note || COST_LABEL[e.cat], cat: e.cat, amount: e.amount, currency: e.currency, usd: e.usd, own: true, who: e.split ? whoPaid(j, e) : "", mine: myShare(e) })),
     ...j.bookings
       .filter((b) => b.usd)
-      .map((b) => ({ id: b.id, date: b.date, title: b.title, cat: BOOKING_COST[b.type], amount: b.amount!, currency: b.currency!, usd: b.usd!, own: false })),
+      .map((b) => ({ id: b.id, date: b.date, title: b.title, cat: BOOKING_COST[b.type], amount: b.amount!, currency: b.currency!, usd: b.usd!, own: false, who: b.split ? whoPaid(j, b) : "", mine: myShare(b) })),
   ].sort((a, b) => b.date.localeCompare(a.date));
 
   return (
@@ -97,10 +100,12 @@ export function Money({ j, update }: { j: Journey; update: Update }) {
             );
           })}
         </ul>
-        <p className="mt-5 text-xs text-dim">Per person. Booking costs count automatically. Each amount keeps the exchange rate from the day you added it.</p>
+        <p className="mt-5 text-xs text-dim">{j.people?.length ? "Only your share counts here." : "Per person."} Booking costs count automatically. Each amount keeps the exchange rate from the day you added it.</p>
       </section>
 
       <div className="space-y-6">
+        <Together j={j} rates={rates} currency={settings.currency} update={update} />
+
         <section className="rounded-[24px] border border-edge bg-panel p-5 shadow-card sm:p-6">
           <h2 className="font-display text-2xl">Add spending</h2>
           <ExpenseForm j={j} rates={rates} homeCurrency={settings.currency} onAdd={(e) => update((x) => ({ ...x, expenses: [...x.expenses, e] }))} />
@@ -119,11 +124,16 @@ export function Money({ j, update }: { j: Journey; update: Update }) {
                     <span className="block font-medium text-txt [overflow-wrap:anywhere]">{e.title}</span>
                     <span className="block text-xs text-dim">
                       {fmtDay(e.date, { month: "short", day: "numeric" })} · {e.own ? COST_LABEL[e.cat] : "from Bookings"}
+                      {e.who && ` · ${e.who}`}
                     </span>
                   </span>
                   <span className="shrink-0 text-right tabular-nums">
                     <span className="block font-semibold text-txt">{cash(e.amount, e.currency)}</span>
-                    {e.currency !== settings.currency && <span className="block text-xs text-dim">{show(e.usd)}</span>}
+                    {e.who ? (
+                      <span className="block text-xs text-dim">your share {show(e.mine)}</span>
+                    ) : (
+                      e.currency !== settings.currency && <span className="block text-xs text-dim">{show(e.usd)}</span>
+                    )}
                   </span>
                   {e.own ? (
                     <button
@@ -171,6 +181,11 @@ export function ExpenseForm({ j, rates, homeCurrency, onAdd }: { j: Journey; rat
   const [cat, setCat] = useState<CostKey>("food");
   const [note, setNote] = useState("");
   const [date, setDate] = useState(today);
+  const people = j.people ?? [];
+  const everyone = [ME, ...people.map((p) => p.id)];
+  const [shared, setShared] = useState<{ paidBy: string; split: string[] } | null>(null);
+  // Until you change it: you paid, for everyone, including anyone added since.
+  const who = shared ?? { paidBy: ME, split: everyone };
   const n = Number(amount);
   const usd = n > 0 ? toUSD(n, currency, rates) : 0;
   const currencies = [...new Set([j.currency, homeCurrency, "USD"])];
@@ -181,9 +196,10 @@ export function ExpenseForm({ j, rates, homeCurrency, onAdd }: { j: Journey; rat
       onSubmit={(e) => {
         e.preventDefault();
         if (!(n > 0)) return;
-        onAdd({ id: uid(), date, cat, note: note.trim(), amount: n, currency, usd });
+        onAdd({ id: uid(), date, cat, note: note.trim(), amount: n, currency, usd, ...(people.length ? who : {}) });
         setAmount("");
         setNote("");
+        setShared(null);
       }}
     >
       <div className="grid grid-cols-[minmax(0,1fr)_6.5rem] gap-3">
@@ -218,6 +234,7 @@ export function ExpenseForm({ j, rates, homeCurrency, onAdd }: { j: Journey; rat
           <input type="date" required value={date} onChange={(e) => setDate(e.target.value)} className={inputClass} />
         </Labeled>
       </div>
+      {people.length > 0 && <SplitFields people={people} value={who} onChange={setShared} />}
       <Button type="submit" className="w-full">
         <Plus size={16} aria-hidden /> Add spending
       </Button>

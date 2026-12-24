@@ -4,12 +4,10 @@ import { useEffect, useMemo, useState } from "react";
 import { usePathname } from "next/navigation";
 import { Check, Copy, Link2Off, QrCode } from "lucide-react";
 import { renderSVG } from "uqr";
-import { asset } from "@/lib/format";
+import { publicURL } from "@/lib/site";
 import { newCode, pair, pairCode, readCode, showCode, unpair, type SyncStatus } from "@/lib/sync/status";
 import { inputClass, Labeled } from "./Sheet";
 import { Button } from "./ui";
-
-const LOCALHOST = /^(localhost|127\.|\[::1\])/;
 
 /** Pair two devices with a code: no account, no database. */
 export function PairPanel({ s }: { s: SyncStatus }) {
@@ -107,18 +105,11 @@ export function PairPanel({ s }: { s: SyncStatus }) {
 
 function ShareCode({ code }: { code: string }) {
   const [copied, setCopied] = useState(false);
-  const local = LOCALHOST.test(location.hostname);
-  const svg = useMemo(() => renderSVG(`${location.origin}${asset("/pair/")}#${code}`, { border: 2 }), [code]);
+  const svg = useMemo(() => renderSVG(`${publicURL("/pair/")}#${code}`, { border: 2 }), [code]);
   return (
     <div className="mt-5 rounded-2xl bg-panel2 p-4 text-center">
-      {local ? (
-        <p className="text-sm text-dim">Open Travel Book&apos;s web address on your phone, tap the cloud, and enter this code:</p>
-      ) : (
-        <>
-          <p className="text-sm text-dim">Point your phone&apos;s camera here. If you use the app from an iPhone home-screen icon, open that and enter the code instead.</p>
-          <div className="mx-auto mt-3 w-48 overflow-hidden rounded-xl bg-white [&_svg]:block" role="img" aria-label="QR code to pair another device" dangerouslySetInnerHTML={{ __html: svg }} />
-        </>
-      )}
+      <p className="text-sm text-dim">Point your phone&apos;s camera here. If you use the app from an iPhone home-screen icon, open that and enter the code instead.</p>
+      <div className="mx-auto mt-3 w-48 overflow-hidden rounded-xl bg-white [&_svg]:block" role="img" aria-label="QR code to pair another device" dangerouslySetInnerHTML={{ __html: svg }} />
       <button
         type="button"
         aria-label={copied ? "Copied" : "Copy the code"}

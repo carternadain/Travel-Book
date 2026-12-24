@@ -7,7 +7,7 @@
     "build": "next build",
     "postbuild": "node scripts/postbuild.mjs",
     "start": "npx serve out",
-    "test": "node --test lib/sync/merge.test.mjs"
+    "test": "node --test lib/*.test.mjs lib/sync/*.test.mjs"
   },
   "dependencies": {
     "cobe": "^2.0.1",

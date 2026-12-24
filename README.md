@@ -9,12 +9,13 @@ your photos.
 - **Weekends:** 17 Fri–Sun escapes from Phoenix: 11 hidden-gem drives (Bisbee, Jerome, Joshua Tree, Rocky Point…) and 6 short nonstop flights (Santa Fe, Durango, Catalina, Big Sur, Todos Santos, Tequila). Live forecast for this weekend, a "best bet" pick, moon phase for dark-sky trips, drive/fly and vibe filters, and a map
 - **My trips:** turn any plan (or any city on Earth) into a real trip with dates. Each one has:
   - *Days:* an editable plan with times, notes, a map, directions, a 16-day forecast, and well-known sights nearby from Wikipedia
-  - *Bookings:* flights, stays, cars, trains and tickets with one-tap copy of confirmation numbers
-  - *Money:* budget against actual spending, logged in any currency
+  - *Bookings:* flights, stays, cars, trains and tickets with one-tap copy of confirmation numbers. Paste a confirmation email and it fills in the dates, times, number and price for you to check (`lib/import.ts`, pattern matching on your device)
+  - *Money:* budget against actual spending, logged in any currency. Add the people you're with to split costs evenly and see who owes whom
   - *To do:* a before-you-go list with due dates (bookings tick themselves off) and a packing list
   - *Guide:* currency converter, local time, plugs, tipping, emergency numbers and a phrasebook you can show or play aloud
 
   While you're away it opens on today's plan; afterwards it becomes pages in your memory book. Exports to any calendar app
+- **Share a trip:** a link opens a read-only plan that friends can save as their own. The trip is packed into the link itself, so nothing is stored online; confirmation numbers, prices and spending are never included
 - **Offline:** once you've opened the built site, it works with no signal (not in `npm run dev`)
 - **Search:** ⌘K / Ctrl K (or `/`) jumps to any trip, weekend or page
 - **Plan:** "Surprise me" trip generator across 40+ trips (2–21 days, shareable links). You get a day-by-day itinerary, a route map, a cost breakdown with real ticket prices, last year's weather, a packing list built from that weather, and pre-filled flight/hotel links (or Google Maps on road trips)

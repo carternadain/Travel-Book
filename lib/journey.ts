@@ -5,6 +5,7 @@ import { DESTINATIONS, type Interest } from "./data";
 import { CURRENCY_BY_COUNTRY, TZ_BY_AIRPORT } from "./countries";
 import { addDays, diffDays, today } from "./dates";
 import type { CostKey, Trip } from "./planner";
+import { myShare, type Payback, type Person, type Shared } from "./split";
 
 export type Stop = {
   id: string;
@@ -35,12 +36,13 @@ export type Booking = {
   ref?: string; // confirmation number
   where?: string;
   note?: string;
-  amount?: number; // your share, in `currency`
+  amount?: number; // the whole price, in `currency`
   currency?: string;
   usd?: number; // locked in at the rate when saved
-};
+} & Shared;
 
-export type Expense = { id: string; date: string; cat: CostKey; note: string; amount: number; currency: string; usd: number };
+export type Expense = { id: string; date: string; cat: CostKey; note: string; amount: number; currency: string; usd: number } & Shared;
+
 
 export type Journey = {
   id: string;
@@ -58,6 +60,8 @@ export type Journey = {
   days: JourneyDay[]; // one per calendar day from `start`
   bookings: Booking[];
   expenses: Expense[];
+  people?: Person[]; // everyone else on the trip
+  paybacks?: Payback[];
   budget: Record<CostKey, number>; // USD, per person
   tasksDone: string[];
   tasks: { id: string; label: string }[]; // your own to-dos
@@ -210,8 +214,8 @@ export const bookingsOn = (j: Journey, date: string) => bookingsSorted(j).filter
 
 export function spendByCat(j: Journey): Record<CostKey, number> {
   const out: Record<CostKey, number> = { flights: 0, stay: 0, food: 0, local: 0, tickets: 0 };
-  j.bookings.forEach((b) => (out[BOOKING_COST[b.type]] += b.usd ?? 0));
-  j.expenses.forEach((e) => (out[e.cat] += e.usd));
+  j.bookings.forEach((b) => (out[BOOKING_COST[b.type]] += myShare(b)));
+  j.expenses.forEach((e) => (out[e.cat] += myShare(e)));
   return out;
 }
 export const sumCats = (r: Record<CostKey, number>) => COST_KEYS.reduce((s, k) => s + r[k], 0);

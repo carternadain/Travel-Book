@@ -5,7 +5,7 @@ import { useRouter } from "next/navigation";
 import { useRef, useState } from "react";
 import { motion } from "motion/react";
 import {
-  ArrowLeft, BookHeart, CalendarPlus, CalendarRange, Compass, ListTodo, Map as MapIcon, Ticket, Trash2, Wallet,
+  ArrowLeft, BookHeart, CalendarPlus, CalendarRange, Compass, ListTodo, Share2, Map as MapIcon, Ticket, Trash2, Wallet,
 } from "lucide-react";
 import { BUCKET } from "@/lib/data";
 import { download } from "@/lib/backup";
@@ -21,6 +21,7 @@ import { DayPlanner } from "./DayPlanner";
 import { Guide } from "./Guide";
 import { Money } from "./Money";
 import { Prep } from "./Prep";
+import { ShareTrip } from "./ShareTrip";
 import { TodayPanel } from "./TodayPanel";
 import { phaseLabel } from "./Trips";
 
@@ -38,7 +39,7 @@ export type Update = (fn: (j: Journey) => Journey) => void;
 export function JourneyView({ j }: { j: Journey }) {
   const router = useRouter();
   const [tab, setTab] = useState<TabId>("plan");
-  const [sheet, setSheet] = useState<"edit" | "memory" | null>(null);
+  const [sheet, setSheet] = useState<"edit" | "memory" | "share" | null>(null);
   const tabsRef = useRef<HTMLDivElement>(null);
   const phase = phaseOf(j);
   const update: Update = (fn) => actions.updateJourney(j.id, fn);
@@ -69,6 +70,9 @@ export function JourneyView({ j }: { j: Journey }) {
                 <BookHeart size={16} aria-hidden /> Add to memory book
               </Button>
             )}
+            <Button variant="soft" onClick={() => setSheet("share")} className="!bg-white/15 !text-white backdrop-blur hover:!bg-white/25">
+              <Share2 size={16} aria-hidden /> Share
+            </Button>
             <Button variant="soft" onClick={() => setSheet("edit")} className="!bg-white/15 !text-white backdrop-blur hover:!bg-white/25">
               <CalendarRange size={16} aria-hidden /> Dates &amp; name
             </Button>
@@ -143,6 +147,9 @@ export function JourneyView({ j }: { j: Journey }) {
             actions.deleteJourney(j.id);
           }}
         />
+      </Sheet>
+      <Sheet open={sheet === "share"} title="Share this trip" onClose={() => setSheet(null)}>
+        <ShareTrip j={j} />
       </Sheet>
       <Sheet open={sheet === "memory"} title="Add to memory book" onClose={() => setSheet(null)}>
         <MakeMemories j={j} />

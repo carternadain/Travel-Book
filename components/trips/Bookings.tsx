@@ -1,15 +1,19 @@
 "use client";
 
 import { useState } from "react";
+import { ClipboardPaste } from "lucide-react";
 import { BedDouble, Car, Check, Copy, ExternalLink, Plane, Plus, Tag, Ticket, TrainFront, Trash2, UtensilsCrossed } from "lucide-react";
 import { HOME_AIRPORTS, DESTINATIONS } from "@/lib/data";
 import { diffDays, fmtDay, fmtTime, isDate } from "@/lib/dates";
 import { cash } from "@/lib/format";
 import { bookingsSorted, journeyEnd, type Booking, type BookingType, type Journey } from "@/lib/journey";
+import { readConfirmation, type Draft } from "@/lib/import";
 import { toUSD, useRates } from "@/lib/live";
+import { ME, type Person } from "@/lib/split";
 import { selectSettings, uid, useStore } from "@/lib/store";
 import { inputClass, Labeled, Sheet } from "../Sheet";
 import { Button, Chip } from "../ui";
+import { SplitFields, whoPaid } from "./SplitFields";
 import type { Update } from "./JourneyView";
 
 const TYPES: Record<BookingType, { label: string; Icon: typeof Plane; title: string; start: string; end?: string }> = {
@@ -67,6 +71,9 @@ function CopyRef({ code }: { code: string }) {
 
 export function Bookings({ j, update }: { j: Journey; update: Update }) {
   const [editing, setEditing] = useState<Booking | null>(null);
+  const [pasting, setPasting] = useState(false);
+  // Bookings read from an email, waiting to be checked one by one.
+  const [queue, setQueue] = useState<{ list: Booking[]; total: number } | null>(null);
   const settings = useStore(selectSettings);
   const list = bookingsSorted(j);
   const isNew = !!editing && !j.bookings.some((b) => b.id === editing.id);
@@ -86,7 +93,11 @@ export function Bookings({ j, update }: { j: Journey; update: Update }) {
       <section className="rounded-[24px] border border-edge bg-panel p-5 shadow-card sm:p-6">
         <h2 className="font-display text-2xl">Bookings</h2>
         <p className="mt-1 text-sm text-dim">Keep confirmation numbers here. They open without signal.</p>
-        <div className="mt-4 flex flex-wrap gap-1.5" role="group" aria-label="Add a booking">
+        <Button className="mt-4 w-full sm:w-auto" onClick={() => setPasting(true)}>
+          <ClipboardPaste size={16} aria-hidden /> Paste a confirmation email
+        </Button>
+        <p className="mt-4 text-xs font-semibold text-dim">Or add one yourself</p>
+        <div className="mt-1.5 flex flex-wrap gap-1.5" role="group" aria-label="Add a booking">
           {(Object.keys(TYPES) as BookingType[]).map((t) => {
             const { Icon, label } = TYPES[t];
             return (
@@ -121,7 +132,7 @@ export function Bookings({ j, update }: { j: Journey; update: Update }) {
                       {fmtDay(b.date)}
                       {b.time && `, ${fmtTime(b.time)}`}
                       {nights > 0 && ` · ${nights} night${nights === 1 ? "" : "s"}`}
-                      {b.amount ? ` · ${cash(b.amount, b.currency!)}` : ""}
+                      {b.amount ? ` · ${cash(b.amount, b.currency!)}${b.split ? `, ${whoPaid(j, b)}` : ""}` : ""}
                     </span>
                     {b.where && <span className="block text-[13px] text-dim [overflow-wrap:anywhere]">{b.where}</span>}
                     {b.note && <span className="block text-[13px] text-dim [overflow-wrap:anywhere]">{b.note}</span>}
@@ -136,12 +147,44 @@ export function Bookings({ j, update }: { j: Journey; update: Update }) {
 
       <SearchLinks j={j} home={settings.home} />
 
+      <Sheet open={pasting} title="Paste a confirmation email" onClose={() => setPasting(false)}>
+        <PasteEmail
+          j={j}
+          homeCurrency={settings.currency}
+          onRead={(list) => {
+            setPasting(false);
+            setQueue({ list, total: list.length });
+          }}
+        />
+      </Sheet>
+      <Sheet
+        open={!!queue}
+        title={queue && queue.total > 1 ? `Check booking ${queue.total - queue.list.length + 1} of ${queue.total}` : "Check this booking"}
+        onClose={() => setQueue(null)}
+      >
+        {queue && (
+          <BookingForm
+            key={queue.list[0].id}
+            initial={queue.list[0]}
+            tripCurrency={j.currency}
+            homeCurrency={settings.currency}
+            people={j.people}
+            fromEmail={{ outside: queue.list[0].date < j.start || queue.list[0].date > journeyEnd(j), replaces: j.bookings.some((b) => b.id === queue.list[0].id) }}
+            onSave={(b) => {
+              update((x) => ({ ...x, bookings: [...x.bookings.filter((y) => y.id !== b.id), b] }));
+              setQueue(queue.list.length > 1 ? { ...queue, list: queue.list.slice(1) } : null);
+            }}
+            onSkip={() => setQueue(queue.list.length > 1 ? { ...queue, list: queue.list.slice(1) } : null)}
+          />
+        )}
+      </Sheet>
       <Sheet open={!!editing} title={editing ? `${isNew ? "Add" : "Edit"} ${TYPES[editing.type].label.toLowerCase()}` : ""} onClose={() => setEditing(null)}>
         {editing && (
           <BookingForm
             initial={editing}
             tripCurrency={j.currency}
             homeCurrency={settings.currency}
+            people={j.people}
             onSave={(b) => {
               update((x) => ({ ...x, bookings: [...x.bookings.filter((y) => y.id !== b.id), b] }));
               setEditing(null);
@@ -165,14 +208,20 @@ function BookingForm({
   initial,
   tripCurrency,
   homeCurrency,
+  people = [],
+  fromEmail,
   onSave,
   onDelete,
+  onSkip,
 }: {
   initial: Booking;
   tripCurrency: string;
   homeCurrency: string;
+  people?: Person[];
+  fromEmail?: { outside: boolean; replaces: boolean };
   onSave: (b: Booking) => void;
   onDelete?: () => void;
+  onSkip?: () => void;
 }) {
   const [b, setB] = useState(initial);
   const [amount, setAmount] = useState(initial.amount?.toString() ?? "");
@@ -180,6 +229,8 @@ function BookingForm({
   const t = TYPES[b.type];
   const set = (p: Partial<Booking>) => setB((x) => ({ ...x, ...p }));
   const currencies = [...new Set([homeCurrency, tripCurrency, "USD", b.currency ?? homeCurrency])];
+  // Something priced before anyone was added stays yours until you say otherwise.
+  const [shared, setShared] = useState({ paidBy: initial.paidBy ?? ME, split: initial.split ?? (initial.usd ? [ME] : [ME, ...people.map((p) => p.id)]) });
   const backwards = isDate(b.endDate) && b.endDate < b.date;
 
   return (
@@ -205,9 +256,19 @@ function BookingForm({
           currency,
           amount: paid ? n : undefined,
           usd: paid ? (same ? initial.usd : toUSD(n, currency, rates)) : undefined,
+          ...(people.length && paid ? shared : { paidBy: undefined, split: undefined }),
         });
       }}
     >
+      {fromEmail && (
+        <p className="rounded-xl bg-panel2 p-3 text-sm text-dim">
+          Filled in from your email. Check it before saving
+          {b.type === "flight" && ", especially the times"}.
+          {!people.length && !!initial.amount && " The price is for the whole booking; change it if part of it isn't yours."}
+          {fromEmail.replaces && " You've already added this one, so saving updates it."}
+          {fromEmail.outside && <span className="font-semibold text-accent-ink"> The date is outside your trip.</span>}
+        </p>
+      )}
       <div className="flex flex-wrap gap-1.5">
         {(Object.keys(TYPES) as BookingType[]).map((k) => (
           <Chip key={k} on={b.type === k} onClick={() => set({ type: k })} className="!px-3">
@@ -248,7 +309,7 @@ function BookingForm({
         <input value={b.where ?? ""} onChange={(e) => set({ where: e.target.value })} className={inputClass} />
       </Labeled>
       <div className="grid grid-cols-[minmax(0,1fr)_7rem] gap-3">
-        <Labeled label="Your share of the cost">
+        <Labeled label={people.length ? "Total price" : "Your share of the cost"}>
           <input type="number" inputMode="decimal" min="0" step="any" value={amount} onChange={(e) => setAmount(e.target.value)} className={inputClass} />
         </Labeled>
         <Labeled label="Currency">
@@ -259,6 +320,7 @@ function BookingForm({
           </select>
         </Labeled>
       </div>
+      {people.length > 0 && Number(amount) > 0 && <SplitFields people={people} value={shared} onChange={setShared} />}
       <Labeled label="Notes">
         <textarea rows={2} value={b.note ?? ""} onChange={(e) => set({ note: e.target.value })} placeholder="Seat, gate code, cancellation deadline…" className={`${inputClass} py-2.5`} />
       </Labeled>
@@ -267,11 +329,54 @@ function BookingForm({
           <Button type="button" variant="ghost" onClick={onDelete} className="!text-accent-ink">
             <Trash2 size={16} aria-hidden /> Remove
           </Button>
+        ) : onSkip ? (
+          <Button type="button" variant="ghost" onClick={onSkip}>
+            Skip this one
+          </Button>
         ) : (
           <span />
         )}
         <Button type="submit">Save</Button>
       </div>
+    </form>
+  );
+}
+
+function PasteEmail({ j, homeCurrency, onRead }: { j: Journey; homeCurrency: string; onRead: (l: Booking[]) => void }) {
+  const [text, setText] = useState("");
+  const [none, setNone] = useState(false);
+
+  const read = (raw: string) => {
+    const found = readConfirmation(raw, { start: j.start, end: journeyEnd(j), currency: homeCurrency, tripCurrency: j.currency });
+    if (!found.length) return setNone(true);
+    // Pasting the same email again updates what's there instead of doubling it.
+    const old = (d: Draft) => j.bookings.find((b) => b.ref && b.ref === d.ref && b.type === d.type && (d.type !== "flight" || b.title.split(" ").slice(0, 2).join() === d.title.split(" ").slice(0, 2).join()));
+    onRead(found.map((d) => ({ currency: homeCurrency, ...old(d), ...d, usd: undefined, id: old(d)?.id ?? uid() })));
+  };
+
+  return (
+    <form
+      onSubmit={(e) => {
+        e.preventDefault();
+        read(text);
+      }}
+    >
+      <p className="text-sm text-dim">Open the email from your airline, hotel or rental company, select everything, copy it, and paste it here. It&apos;s read on this device and never sent anywhere.</p>
+      <textarea
+        data-autofocus
+        aria-label="Confirmation email"
+        value={text}
+        onChange={(e) => (setText(e.target.value), setNone(false))}
+        rows={9}
+        placeholder="Paste the whole email"
+        className={`${inputClass} mt-4 py-3 text-[15px] leading-relaxed`}
+      />
+      <p className="mt-2 min-h-5 text-sm font-medium text-accent-ink" role="alert">
+        {none && "Couldn't find a booking in that. Try copying the part with the dates and confirmation number, or add it yourself."}
+      </p>
+      <Button type="submit" className="mt-2 w-full" disabled={!text.trim()}>
+        Read it
+      </Button>
     </form>
   );
 }
