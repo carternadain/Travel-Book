@@ -15,6 +15,7 @@ your photos.
   - *Guide:* currency converter, local time, plugs, tipping, emergency numbers and a phrasebook you can show or play aloud
 
   While you're away it opens on today's plan; afterwards it becomes pages in your memory book. Exports to any calendar app
+- **Memory book:** add a whole camera roll at once and it's sorted into places by when and where each photo was taken (`lib/exif.ts`, `lib/sortPhotos.ts`). iPhone HEIC photos are converted in the browser with [heic-to](https://github.com/hoppergee/heic-to) (LGPL-3.0). A world map fills in as you go, a slideshow plays the book in order, and a poster can be saved or sent. Photos stay on your devices; only a position rounded to about 1 km goes to OpenStreetMap to look up a place's name
 - **Share a trip:** a link opens a read-only plan that friends can save as their own. The trip is packed into the link itself, so nothing is stored online; confirmation numbers, prices and spending are never included
 - **Offline:** once you've opened the built site, it works with no signal (not in `npm run dev`)
 - **Search:** ⌘K / Ctrl K (or `/`) jumps to any trip, weekend or page

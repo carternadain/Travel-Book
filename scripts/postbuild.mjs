@@ -1,7 +1,7 @@
 // Writes out/sw.js with the list of every file the app needs to run offline.
 // Fonts are left out (8 MB of mostly Japanese slices); the ones you see are saved as you go.
 import { createHash } from "node:crypto";
-import { readdirSync, readFileSync, writeFileSync } from "node:fs";
+import { readdirSync, readFileSync, statSync, writeFileSync } from "node:fs";
 import { join, relative, sep } from "node:path";
 
 const OUT = "out";
@@ -11,6 +11,8 @@ const walk = (dir) => readdirSync(dir, { withFileTypes: true }).flatMap((e) => (
 const files = walk(OUT)
   .map((f) => relative(OUT, f).split(sep).join("/"))
   .filter((f) => !/^(sw\.js|404)|\.(map|woff2)$/.test(f))
+  // The iPhone photo converter is 3 MB and only some people need it; it's saved the first time it's used.
+  .filter((f) => statSync(join(OUT, f)).size < 1_500_000)
   .sort();
 const hash = createHash("sha256");
 for (const f of files) hash.update(f).update(readFileSync(join(OUT, f)));

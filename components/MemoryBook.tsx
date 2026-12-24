@@ -8,7 +8,7 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { AnimatePresence, motion } from "motion/react";
 import {
-  ArrowLeft, ArrowRight, CalendarDays, Download, ImagePlus, Loader2, Plus, Rocket, Star, Trash2, Upload, X,
+  ArrowLeft, ArrowRight, CalendarDays, Download, ImagePlus, Images, Play, Image as ImageIcon, Loader2, Plus, Rocket, Star, Trash2, Upload, X,
 } from "lucide-react";
 import { DESTINATIONS } from "@/lib/data";
 import { addPhoto, deletePhoto, usePhotoURL } from "@/lib/photos";
@@ -20,11 +20,15 @@ import { journeyFromTrip } from "@/lib/journey";
 import { exportBackup, readBackup, restoreBackup } from "@/lib/backup";
 import { useSyncStatus } from "@/lib/sync/status";
 import { CitySearch } from "./CitySearch";
+import { PhotoImport } from "./PhotoImport";
+import { Poster } from "./Poster";
 import { Sheet } from "./Sheet";
+import { Slideshow } from "./Slideshow";
 import { WikiImage } from "./WikiImage";
-import { AnimatedNumber, Button, EASE, Eyebrow, Reveal, rise, stagger } from "./ui";
+import { AnimatedNumber, Button, Chip, EASE, Eyebrow, rise, stagger } from "./ui";
 import type { MapStop } from "./TripMap";
 
+const WorldMap = dynamic(() => import("./WorldMap"), { ssr: false, loading: () => <div className="skeleton aspect-[1000/460] rounded-[28px]" /> });
 const TripMap = dynamic(() => import("./TripMap"), { ssr: false, loading: () => <div className="skeleton h-full w-full" /> });
 
 const TILTS = [-2.5, 1.8, -1.2, 2.4, -1.8, 1.2];
@@ -35,6 +39,9 @@ export function MemoryBook() {
   const [tab, setTab] = useState<"been" | "wish">("been");
   const [openId, setOpenId] = useState<string | null>(null);
   const [adding, setAdding] = useState(false);
+  const [sheet, setSheet] = useState<"photos" | "poster" | null>(null);
+  const [playing, setPlaying] = useState(false);
+  const [map, setMap] = useState<"world" | "pins">("world");
   const [busy, setBusy] = useState(false);
   const [msg, setMsg] = useState("");
   const sync = useSyncStatus();
@@ -103,9 +110,24 @@ export function MemoryBook() {
           ))}
         </dl>
         <div className="mt-6 flex flex-wrap gap-2">
-          <Button onClick={() => setAdding(true)}>
+          <Button onClick={() => setSheet("photos")}>
+            <Images size={16} aria-hidden /> Add photos
+          </Button>
+          <Button variant="soft" onClick={() => setAdding(true)}>
             <Plus size={16} aria-hidden /> Add a place
           </Button>
+          {memories.length > 0 && (
+            <>
+              <Button variant="soft" onClick={() => setPlaying(true)}>
+                <Play size={16} aria-hidden /> Play
+              </Button>
+              <Button variant="soft" onClick={() => setSheet("poster")}>
+                <ImageIcon size={16} aria-hidden /> Make a poster
+              </Button>
+            </>
+          )}
+        </div>
+        <div className="mt-2 flex flex-wrap gap-2">
           <Button variant="ghost" onClick={backUp} disabled={busy}>
             {busy ? <Loader2 size={16} className="animate-spin" aria-hidden /> : <Download size={16} aria-hidden />} Back up
           </Button>
@@ -169,9 +191,23 @@ export function MemoryBook() {
             className="space-y-10"
           >
             {memories.length > 0 && (
-              <Reveal className="h-[300px] overflow-hidden rounded-[28px] border border-edge shadow-card sm:h-[380px]">
-                <TripMap stops={stops} route={false} onSelect={setOpenId} className="h-full w-full" />
-              </Reveal>
+              <div>
+                {map === "world" ? (
+                  <WorldMap memories={memories} />
+                ) : (
+                  <div className="h-[300px] overflow-hidden rounded-[28px] border border-edge shadow-card sm:h-[440px]">
+                    <TripMap stops={stops} route={false} onSelect={setOpenId} className="h-full w-full" />
+                  </div>
+                )}
+                <div className="mt-3 flex gap-1.5" role="group" aria-label="Map style">
+                  <Chip on={map === "world"} onClick={() => setMap("world")}>
+                    Countries
+                  </Chip>
+                  <Chip on={map === "pins"} onClick={() => setMap("pins")}>
+                    Pins
+                  </Chip>
+                </div>
+              </div>
             )}
 
             {memories.length === 0 ? (
@@ -225,7 +261,21 @@ export function MemoryBook() {
         <AnimatePresence>
           {open && <MemorySheet key={open.id} m={open} onClose={() => setOpenId(null)} />}
         </AnimatePresence>
+        <AnimatePresence>{playing && <Slideshow memories={memories} onClose={() => setPlaying(false)} />}</AnimatePresence>
       </Portal>
+      <Sheet open={sheet === "photos"} title="Add photos" onClose={() => setSheet(null)}>
+        <PhotoImport
+          memories={memories}
+          onDone={(n, places) => {
+            setSheet(null);
+            setTab("been");
+            setMsg(`Added ${n} photo${n === 1 ? "" : "s"} to ${places} place${places === 1 ? "" : "s"}.`);
+          }}
+        />
+      </Sheet>
+      <Sheet open={sheet === "poster"} title="Your travel poster" onClose={() => setSheet(null)}>
+        <Poster memories={memories} />
+      </Sheet>
       <Sheet open={adding} title="Add a place you've been" onClose={() => setAdding(false)}>
         <AddPlace
           onAdded={(id) => {
@@ -281,17 +331,39 @@ function Polaroid({ m, tilt, onOpen }: { m: Memory; tilt: number; onOpen: () => 
 }
 
 function MemorySheet({ m, onClose }: { m: Memory; onClose: () => void }) {
-  const [draft, setDraft] = useState(m);
+  const [draft, setDraftState] = useState(m);
+  // Edits are saved a moment after you stop, and right away if you close first.
+  const latest = useRef(m);
+  const dirty = useRef(false);
+  const deleted = useRef(false);
+  const closed = useRef(false);
+  const save = () => {
+    if (dirty.current && !deleted.current) actions.upsertMemory(latest.current);
+    dirty.current = false;
+  };
+  const setDraft = (next: Memory | ((d: Memory) => Memory)) => {
+    latest.current = typeof next === "function" ? next(latest.current) : next;
+    dirty.current = true;
+    if (closed.current) save();
+    else setDraftState(latest.current);
+  };
+  const [failed, setFailed] = useState(0);
   const [busy, setBusy] = useState(0);
   const [viewer, setViewer] = useState<number | null>(null);
   const inputRef = useRef<HTMLInputElement>(null);
   const cover = usePhotoURL(draft.coverId ?? draft.photoIds[0]);
 
-  // Autosave edits.
   useEffect(() => {
-    const t = setTimeout(() => actions.upsertMemory(draft), 300);
+    const t = setTimeout(save, 300);
     return () => clearTimeout(t);
   }, [draft]);
+  useEffect(() => {
+    closed.current = false;
+    return () => {
+      closed.current = true;
+      save();
+    };
+  }, []);
 
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => e.key === "Escape" && viewer === null && onClose();
@@ -307,12 +379,17 @@ function MemorySheet({ m, onClose }: { m: Memory; onClose: () => void }) {
     if (!files?.length) return;
     const list = Array.from(files).filter((f) => f.type.startsWith("image/") || /\.(heic|heif)$/i.test(f.name));
     setBusy(list.length);
-    const ids: string[] = [];
+    setFailed(0);
     for (const f of list) {
-      ids.push(await addPhoto(f));
+      try {
+        const id = await addPhoto(f);
+        if (deleted.current) return void deletePhoto(id);
+        setDraft((d) => ({ ...d, photoIds: [...d.photoIds, id] }));
+      } catch {
+        setFailed((n) => n + 1);
+      }
       setBusy((b) => b - 1);
     }
-    setDraft((d) => ({ ...d, photoIds: [...d.photoIds, ...ids] }));
   }
 
   async function removePhoto(id: string) {
@@ -431,7 +508,7 @@ function MemorySheet({ m, onClose }: { m: Memory; onClose: () => void }) {
               <input
                 ref={inputRef}
                 type="file"
-                accept="image/*"
+                accept="image/*,.heic,.heif"
                 multiple
                 className="hidden"
                 onChange={(e) => {
@@ -440,6 +517,11 @@ function MemorySheet({ m, onClose }: { m: Memory; onClose: () => void }) {
                 }}
               />
             </div>
+            {failed > 0 && (
+              <p className="mt-2 text-sm font-medium text-accent-ink" role="alert">
+                {failed === 1 ? "One photo" : `${failed} photos`} couldn&apos;t be opened, so {failed === 1 ? "it wasn't" : "they weren't"} added.
+              </p>
+            )}
             {draft.photoIds.length === 0 ? (
               <button
                 type="button"
@@ -481,7 +563,8 @@ function MemorySheet({ m, onClose }: { m: Memory; onClose: () => void }) {
               variant="ghost"
               onClick={async () => {
                 if (!confirm(`Delete ${draft.title} and its photos?`)) return;
-                await Promise.all(draft.photoIds.map(deletePhoto));
+                deleted.current = true;
+                await Promise.all(latest.current.photoIds.map(deletePhoto));
                 actions.deleteMemory(draft.id);
                 onClose();
               }}
