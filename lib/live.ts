@@ -113,6 +113,117 @@ export function useWiki(title: string | undefined) {
   return info; // undefined = loading, null = unavailable
 }
 
+// ---------- Sights near a point (Wikipedia, best-known first) ----------
+
+export type Sight = { title: string; description: string; thumb?: string; lat: number; lng: number };
+
+type GeoPage = {
+  index?: number;
+  title: string;
+  description?: string;
+  thumbnail?: { source: string };
+  coordinates?: { lat: number; lon: number }[];
+};
+
+// Wikipedia places everything on the map: wards, universities, even crimes. So a
+// suggestion must say it's a kind of place people visit, before any "in Kyoto".
+const SIGHT_NOUN =
+  /\b(shrine|temple|castle|palace|museum|gallery|church|cathedral|basilica|chapel|mosque|synagogue|monastery|abbey|convent|pagoda|stupa|tower|bridge|park|gardens?|square|plaza|piazza|market|bazaar|souq|beach|bay|cove|lake|lagoon|waterfalls?|falls|mountain|hill|volcano|canyon|gorge|cave|cenote|island|glacier|valley|river|fort|fortress|citadel|ruins?|archaeological|monument|memorial|statue|sculpture|theat(?:re|er)|opera|amphitheat(?:re|er)|zoo|aquarium|landmark|building|skyscraper|observatory|street|promenade|gate|arch|tomb|mausoleum|fountain|pier|harbou?r|lighthouse|heritage site|viewpoint|trail|reserve|forest|hot springs?|villa|mansion|ch[aâ]teau|necropolis|pyramid|tourist attraction)\b/i;
+const GRIM_OR_GONE =
+  /\b(attack|murder|killing|massacre|bombing|shooting|disaster|crash|fire|collapse|earthquake|battle|siege|incident|destroyed|demolished|defunct|proposed|planned|fictional|company|headquarters|station)\b/i;
+
+export function isSight(title: string, description: string) {
+  const what = description.split(/ (?:in|of|on|at|near|from|to)\b|,/i)[0];
+  return SIGHT_NOUN.test(what) && !GRIM_OR_GONE.test(`${title} ${description}`);
+}
+
+const SIGHT_PROPS =
+  "action=query&format=json&origin=*&prop=pageimages|description|coordinates&piprop=thumbnail&pithumbsize=480&pilimit=50&colimit=50";
+
+function toSights(json: { query?: { pages?: Record<string, GeoPage> } }): Sight[] {
+  return Object.values(json.query?.pages ?? {})
+    .sort((a, b) => (a.index ?? 0) - (b.index ?? 0))
+    .filter((p) => p.coordinates?.length)
+    .map((p) => ({
+      title: p.title,
+      description: p.description ?? "",
+      thumb: p.thumbnail?.source,
+      lat: p.coordinates![0].lat,
+      lng: p.coordinates![0].lon,
+    }));
+}
+
+/** Well-known sights within ~15 km. Null when Wikipedia can't be reached. */
+export async function fetchSights(lat: number, lng: number): Promise<Sight[] | null> {
+  const key = `sights:${lat.toFixed(2)},${lng.toFixed(2)}`;
+  const hit = cacheGet<Sight[]>(key, TTL.wiki);
+  if (hit) return hit;
+  return once(key, async () => {
+    try {
+      const q = encodeURIComponent(`nearcoord:15km,${lat},${lng}`);
+      const list: Sight[] = [];
+      // Big cities bury their sights under stations and universities: look one page further.
+      for (const offset of [0, 50]) {
+        const r = await fetch(`${WIKI_API}?${SIGHT_PROPS}&generator=search&gsrsort=incoming_links_desc&gsrlimit=50&gsroffset=${offset}&gsrsearch=${q}`);
+        if (!r.ok) {
+          if (list.length) return list;
+          return null;
+        }
+        const page = toSights(await r.json());
+        list.push(...page.filter((s) => s.thumb && isSight(s.title, s.description) && !list.some((x) => x.title === s.title)));
+        if (list.length >= 18 || page.length < 25) break;
+      }
+      cacheSet(key, list);
+      return list;
+    } catch {
+      return null;
+    }
+  });
+}
+
+/** Look up a sight, museum, restaurant street… by name, nearest matches first. */
+export async function searchSights(text: string, near: { lat: number; lng: number }, signal?: AbortSignal): Promise<Sight[]> {
+  const q = encodeURIComponent(`${text} nearcoord:80km,${near.lat},${near.lng}`);
+  const r = await fetch(`${WIKI_API}?${SIGHT_PROPS}&generator=search&gsrlimit=8&gsrsearch=${q}`, { signal });
+  if (!r.ok) throw new Error("search");
+  return toSights(await r.json());
+}
+
+// ---------- City search (Open-Meteo geocoding) ----------
+
+type GeoCity = {
+  id: number;
+  name: string;
+  country?: string;
+  country_code?: string;
+  admin1?: string;
+  latitude: number;
+  longitude: number;
+  timezone?: string;
+};
+export type City = { id: number; name: string; country: string; countryCode: string; admin?: string; lat: number; lng: number; tz?: string };
+
+export async function searchCities(text: string, signal?: AbortSignal): Promise<City[]> {
+  const r = await fetch(
+    `https://geocoding-api.open-meteo.com/v1/search?count=6&language=en&format=json&name=${encodeURIComponent(text)}`,
+    { signal },
+  );
+  if (!r.ok) throw new Error("search");
+  const j = (await r.json()) as { results?: GeoCity[] };
+  return (j.results ?? [])
+    .filter((h) => h.country_code)
+    .map((h) => ({
+      id: h.id,
+      name: h.name,
+      country: h.country ?? h.name,
+      countryCode: h.country_code!,
+      admin: h.admin1,
+      lat: h.latitude,
+      lng: h.longitude,
+      tz: h.timezone,
+    }));
+}
+
 // ---------- Exchange rates ----------
 
 export type Rates = { base: "USD"; rates: Record<string, number>; updated: string; live: boolean };
@@ -211,6 +322,55 @@ export function useClimate(lat: number, lng: number, month: number) {
     };
   }, [lat, lng, month]);
   return c;
+}
+
+// ---------- Trip forecast (the next 16 days) ----------
+
+/** Forecast by date for a place. Null when it can't be reached. */
+export async function fetchForecast(lat: number, lng: number): Promise<Record<string, DayForecast> | null> {
+  const key = `fc16:${lat.toFixed(2)},${lng.toFixed(2)}`;
+  const hit = cacheGet<Record<string, DayForecast>>(key, 1000 * 60 * 60 * 3);
+  if (hit) return hit;
+  return once(key, async () => {
+    try {
+      const r = await fetch(
+        `https://api.open-meteo.com/v1/forecast?latitude=${lat}&longitude=${lng}` +
+          `&daily=weather_code,temperature_2m_max,temperature_2m_min,precipitation_probability_max` +
+          `&temperature_unit=fahrenheit&timezone=auto&forecast_days=16`,
+      );
+      if (!r.ok) return null;
+      const d = (await r.json()).daily;
+      const out: Record<string, DayForecast> = {};
+      d.time.forEach((date: string, k: number) => {
+        if (d.temperature_2m_max[k] == null) return;
+        out[date] = {
+          date,
+          code: d.weather_code[k] ?? 0,
+          high: d.temperature_2m_max[k],
+          low: d.temperature_2m_min[k],
+          rain: d.precipitation_probability_max[k] ?? 0,
+        };
+      });
+      cacheSet(key, out);
+      return out;
+    } catch {
+      return null;
+    }
+  });
+}
+
+/** Pass `on = false` when the trip is too far out to forecast. */
+export function useForecast(lat: number, lng: number, on: boolean) {
+  const [f, setF] = useState<Record<string, DayForecast> | null>(null);
+  useEffect(() => {
+    if (!on) return;
+    let live = true;
+    fetchForecast(lat, lng).then((v) => live && setF(v));
+    return () => {
+      live = false;
+    };
+  }, [lat, lng, on]);
+  return f;
 }
 
 // ---------- This weekend's forecast (Open-Meteo, one batched request) ----------

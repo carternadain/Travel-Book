@@ -65,6 +65,9 @@ export function miles(aLat: number, aLng: number, bLat: number, bLng: number) {
   return 2 * R * Math.asin(Math.sqrt(h));
 }
 
+/** What the planner assumes until you say otherwise. */
+export const DEFAULT_INTERESTS: Interest[] = ["history", "nature", "food"];
+
 const iso = (d: Date) => d.toISOString().slice(0, 10);
 
 export function tripDates(month: number, days: number, weekend = false) {

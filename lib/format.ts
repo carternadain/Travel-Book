@@ -19,3 +19,13 @@ export function flag(cc: string) {
     .toUpperCase()
     .replace(/./g, (c) => String.fromCodePoint(127397 + c.charCodeAt(0)));
 }
+
+/** An amount already in `currency`, with cents only when there are any. */
+export function cash(amount: number, currency: string) {
+  return new Intl.NumberFormat("en-US", {
+    style: "currency",
+    currency,
+    minimumFractionDigits: 0,
+    maximumFractionDigits: Number.isInteger(amount) ? 0 : undefined,
+  }).format(amount);
+}

@@ -3,18 +3,23 @@
 import { Flag } from "./Flag";
 import dynamic from "next/dynamic";
 import Link from "next/link";
+import { useRouter } from "next/navigation";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { AnimatePresence, motion } from "motion/react";
 import {
-  ArrowLeft, ArrowRight, CalendarDays, Download, ImagePlus, Loader2, MapPin, Plus, Search, Star, Trash2, Upload, X,
+  ArrowLeft, ArrowRight, CalendarDays, Download, ImagePlus, Loader2, Plus, Rocket, Star, Trash2, Upload, X,
 } from "lucide-react";
 import { DESTINATIONS } from "@/lib/data";
 import { addPhoto, deletePhoto, usePhotoURL } from "@/lib/photos";
 import { actions, selectMemories, selectSettings, selectTrips, uid, useStore, type Memory } from "@/lib/store";
 import { useRates } from "@/lib/live";
 import { money } from "@/lib/format";
-import { MONTHS_LONG, tripDates } from "@/lib/planner";
+import { buildTrip, DEFAULT_INTERESTS, MONTHS_LONG, tripDates } from "@/lib/planner";
+import { journeyFromTrip } from "@/lib/journey";
+import { exportBackup, readBackup, restoreBackup } from "@/lib/backup";
+import { CitySearch } from "./CitySearch";
+import { Sheet } from "./Sheet";
 import { WikiImage } from "./WikiImage";
 import { AnimatedNumber, Button, EASE, Eyebrow, Reveal, rise, stagger } from "./ui";
 import type { MapStop } from "./TripMap";
@@ -29,6 +34,8 @@ export function MemoryBook() {
   const [tab, setTab] = useState<"been" | "wish">("been");
   const [openId, setOpenId] = useState<string | null>(null);
   const [adding, setAdding] = useState(false);
+  const [busy, setBusy] = useState(false);
+  const [msg, setMsg] = useState("");
   const fileRef = useRef<HTMLInputElement>(null);
 
   const countries = new Set(memories.map((m) => m.countryCode)).size;
@@ -40,13 +47,35 @@ export function MemoryBook() {
     [memories],
   );
 
-  function exportBackup() {
-    const blob = new Blob([actions.exportJSON()], { type: "application/json" });
-    const a = document.createElement("a");
-    a.href = URL.createObjectURL(blob);
-    a.download = `travel-book-${new Date().toISOString().slice(0, 10)}.json`;
-    a.click();
-    URL.revokeObjectURL(a.href);
+  async function backUp() {
+    setBusy(true);
+    try {
+      const n = await exportBackup();
+      setMsg(`Backed up everything, including ${n} photo${n === 1 ? "" : "s"}. Keep the file somewhere safe.`);
+    } catch {
+      setMsg("The backup didn't finish. Nothing was changed; try again.");
+    }
+    setBusy(false);
+  }
+
+  async function restore(file: File) {
+    let backup;
+    try {
+      backup = readBackup(await file.text());
+    } catch {
+      setMsg("That file isn't a Travel Book backup.");
+      return;
+    }
+    const n = backup.memories!.length;
+    if (!confirm(`Replace everything in this browser with this backup (${n} place${n === 1 ? "" : "s"}, ${backup.journeys?.length ?? 0} trips)?`)) return;
+    setBusy(true);
+    try {
+      await restoreBackup(backup);
+      setMsg("Restored.");
+    } catch {
+      setMsg("Couldn't restore that file. Your current book hasn't been changed.");
+    }
+    setBusy(false);
   }
 
   return (
@@ -75,8 +104,8 @@ export function MemoryBook() {
           <Button onClick={() => setAdding(true)}>
             <Plus size={16} aria-hidden /> Add a place
           </Button>
-          <Button variant="ghost" onClick={exportBackup}>
-            <Download size={16} aria-hidden /> Back up
+          <Button variant="ghost" onClick={backUp} disabled={busy}>
+            {busy ? <Loader2 size={16} className="animate-spin" aria-hidden /> : <Download size={16} aria-hidden />} Back up
           </Button>
           <Button variant="ghost" onClick={() => fileRef.current?.click()}>
             <Upload size={16} aria-hidden /> Restore
@@ -86,20 +115,18 @@ export function MemoryBook() {
             type="file"
             accept="application/json"
             className="hidden"
-            onChange={async (e) => {
+            onChange={(e) => {
               const f = e.target.files?.[0];
-              if (!f) return;
-              try {
-                actions.importJSON(await f.text());
-              } catch {
-                alert("That file isn't a Travel Book backup.");
-              }
+              if (f) restore(f);
               e.target.value = "";
             }}
           />
         </div>
         <p className="mt-3 text-xs text-faint">
-          Saved on this device only. Backups include notes and places; photos stay in this browser.
+          Saved on this device only. A backup is one file with your trips, notes and photos.
+        </p>
+        <p className="mt-1 text-sm font-medium text-txt" role="status">
+          {msg}
         </p>
       </header>
 
@@ -196,19 +223,16 @@ export function MemoryBook() {
         <AnimatePresence>
           {open && <MemorySheet key={open.id} m={open} onClose={() => setOpenId(null)} />}
         </AnimatePresence>
-        <AnimatePresence>
-          {adding && (
-            <AddPlace
-              onClose={() => setAdding(false)}
-              onAdded={(id) => {
-                setAdding(false);
-                setTab("been");
-                setTimeout(() => setOpenId(id), 250);
-              }}
-            />
-          )}
-        </AnimatePresence>
       </Portal>
+      <Sheet open={adding} title="Add a place you've been" onClose={() => setAdding(false)}>
+        <AddPlace
+          onAdded={(id) => {
+            setAdding(false);
+            setTab("been");
+            setTimeout(() => setOpenId(id), 250);
+          }}
+        />
+      </Sheet>
     </div>
   );
 }
@@ -621,126 +645,33 @@ function Lightbox({
   );
 }
 
-type GeoHit = { id: number; name: string; country: string; country_code: string; admin1?: string; latitude: number; longitude: number };
-
-function AddPlace({ onClose, onAdded }: { onClose: () => void; onAdded: (id: string) => void }) {
-  const [q, setQ] = useState("");
-  const [hits, setHits] = useState<GeoHit[] | null>(null);
-  const [loading, setLoading] = useState(false);
-  const inputRef = useRef<HTMLInputElement>(null);
-
-  useEffect(() => {
-    inputRef.current?.focus();
-    const onKey = (e: KeyboardEvent) => e.key === "Escape" && onClose();
-    window.addEventListener("keydown", onKey);
-    return () => window.removeEventListener("keydown", onKey);
-  }, [onClose]);
-
-  useEffect(() => {
-    if (q.trim().length < 2) return setHits(null);
-    setLoading(true);
-    const ctl = new AbortController();
-    const t = setTimeout(async () => {
-      try {
-        const r = await fetch(
-          `https://geocoding-api.open-meteo.com/v1/search?count=6&language=en&format=json&name=${encodeURIComponent(q.trim())}`,
-          { signal: ctl.signal },
-        );
-        const j = await r.json();
-        setHits(j.results ?? []);
-      } catch {
-        /* aborted or offline */
-      } finally {
-        setLoading(false);
-      }
-    }, 250);
-    return () => {
-      clearTimeout(t);
-      ctl.abort();
-    };
-  }, [q]);
-
-  function add(h: GeoHit) {
-    const id = uid();
-    actions.upsertMemory({
-      id,
-      title: h.name,
-      country: h.country,
-      countryCode: h.country_code,
-      lat: h.latitude,
-      lng: h.longitude,
-      wiki: h.name,
-      notes: "",
-      rating: 0,
-      photoIds: [],
-      createdAt: Date.now(),
-    });
-    onAdded(id);
-  }
-
+function AddPlace({ onAdded }: { onAdded: (id: string) => void }) {
   return (
-    <div className="fixed inset-0 z-[70] flex items-start justify-center p-4 pt-[12vh]">
-      <motion.div
-        className="absolute inset-0 bg-black/50 backdrop-blur-sm"
-        initial={{ opacity: 0 }}
-        animate={{ opacity: 1 }}
-        exit={{ opacity: 0 }}
-        onClick={onClose}
-      />
-      <motion.div
-        role="dialog"
-        aria-modal="true"
-        aria-label="Add a place"
-        initial={{ opacity: 0, y: -16, scale: 0.97 }}
-        animate={{ opacity: 1, y: 0, scale: 1 }}
-        exit={{ opacity: 0, y: -10, scale: 0.98 }}
-        transition={{ type: "spring", stiffness: 380, damping: 30 }}
-        className="relative w-full max-w-lg overflow-hidden rounded-[24px] border border-edge bg-panel shadow-lift"
-      >
-        <div className="flex items-center gap-3 border-b border-edge px-4">
-          {loading ? <Loader2 size={18} className="animate-spin text-faint" aria-hidden /> : <Search size={18} className="text-faint" aria-hidden />}
-          <input
-            ref={inputRef}
-            value={q}
-            onChange={(e) => setQ(e.target.value)}
-            placeholder="Kyoto, Busan, Oaxaca…"
-            aria-label="Search for a city or place"
-            className="min-h-14 flex-1 bg-transparent text-[17px] text-txt outline-none placeholder:text-faint focus-visible:outline-none"
-          />
-          <button type="button" onClick={onClose} aria-label="Close" className="grid h-10 w-10 place-items-center rounded-full text-dim hover:bg-panel2">
-            <X size={18} />
-          </button>
-        </div>
-        <ul className="max-h-[50vh] overflow-y-auto p-2">
-          {hits === null && <li className="px-3 py-6 text-center text-sm text-dim">Search any city, town or region.</li>}
-          {hits?.length === 0 && <li className="px-3 py-6 text-center text-sm text-dim">No matches. Try a nearby city.</li>}
-          {hits?.map((h, i) => (
-            <motion.li key={h.id} initial={{ opacity: 0, y: 6 }} animate={{ opacity: 1, y: 0 }} transition={{ delay: i * 0.03 }}>
-              <button
-                type="button"
-                onClick={() => add(h)}
-                className="flex min-h-14 w-full items-center gap-3 rounded-xl px-3 text-left transition-colors hover:bg-panel2"
-              >
-                <span className="text-2xl" aria-hidden>
-                  <Flag cc={h.country_code} />
-                </span>
-                <span className="min-w-0">
-                  <span className="block truncate font-semibold text-txt">{h.name}</span>
-                  <span className="block truncate text-xs text-dim">
-                    {[h.admin1, h.country].filter(Boolean).join(", ")}
-                  </span>
-                </span>
-                <MapPin size={16} className="ml-auto shrink-0 text-faint" aria-hidden />
-              </button>
-            </motion.li>
-          ))}
-        </ul>
-      </motion.div>
-    </div>
+    <CitySearch
+      onPick={(c) => {
+        const id = uid();
+        actions.upsertMemory({
+          id,
+          title: c.name,
+          country: c.country,
+          countryCode: c.countryCode,
+          lat: c.lat,
+          lng: c.lng,
+          wiki: c.name,
+          notes: "",
+          rating: 0,
+          photoIds: [],
+          createdAt: Date.now(),
+        });
+        onAdded(id);
+      }}
+    />
   );
 }
 
-function Wishlist() {
+/** Saved ideas, each one tap away from becoming a real trip. */
+export function Wishlist() {
+  const router = useRouter();
   const trips = useStore(selectTrips);
   const settings = useStore(selectSettings);
   const rates = useRates();
@@ -789,6 +720,20 @@ function Wishlist() {
                   </p>
                 </div>
               </Link>
+              <Button
+                variant="soft"
+                className="mt-2 w-full"
+                onClick={() => {
+                  const j = journeyFromTrip(
+                    buildTrip({ dest: d, days: t.days, style: t.style, month: t.month, interests: DEFAULT_INTERESTS, home: settings.home, seed: t.seed, rates }),
+                  );
+                  actions.addJourney(j);
+                  actions.deleteTrip(t.id);
+                  router.push(`/trips?id=${j.id}`);
+                }}
+              >
+                <Rocket size={16} aria-hidden /> Make it a trip
+              </Button>
               <button
                 type="button"
                 onClick={() => actions.deleteTrip(t.id)}

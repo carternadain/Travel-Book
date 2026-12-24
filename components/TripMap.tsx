@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo } from "react";
 import L from "leaflet";
 import { MapContainer, Marker, Polyline, TileLayer, Tooltip, useMap } from "react-leaflet";
 import "leaflet/dist/leaflet.css";
@@ -41,25 +41,16 @@ export default function TripMap({
   className?: string;
   onSelect?: (id: string) => void;
 }) {
-  const [dark, setDark] = useState(false);
-  useEffect(() => {
-    const mq = window.matchMedia("(prefers-color-scheme: dark)");
-    setDark(mq.matches);
-    const on = () => setDark(mq.matches);
-    mq.addEventListener("change", on);
-    return () => mq.removeEventListener("change", on);
-  }, []);
-
   const line = useMemo(() => stops.map((s) => [s.lat, s.lng] as [number, number]), [stops]);
   const center = stops[0] ? ([stops[0].lat, stops[0].lng] as [number, number]) : ([20, 0] as [number, number]);
 
   return (
     <MapContainer center={center} zoom={6} scrollWheelZoom={false} className={className} attributionControl>
+      {/* OpenStreetMap needs no key. Dark mode is a CSS filter on the tiles (globals.css). */}
       <TileLayer
-        key={dark ? "d" : "l"}
-        url={`https://{s}.basemaps.cartocdn.com/${dark ? "dark_all" : "rastertiles/voyager"}/{z}/{x}/{y}{r}.png`}
-        attribution='&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> &copy; <a href="https://carto.com/attributions">CARTO</a>'
-        subdomains="abcd"
+        url="https://tile.openstreetmap.org/{z}/{x}/{y}.png"
+        attribution='&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors'
+        className="map-tiles"
         maxZoom={19}
       />
       {route && line.length > 1 && (

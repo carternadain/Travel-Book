@@ -414,7 +414,6 @@ export const DESTINATIONS: Destination[] = [
         id: "chichen-itza",
         name: "Chichén Itzá",
         wiki: "Chichen Itza",
-        photo: "Chichen-Itza El Castillo.jpg",
         lat: 20.6843,
         lng: -88.5678,
         kind: "wonder",

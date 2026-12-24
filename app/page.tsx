@@ -13,6 +13,7 @@ import { PhotoCard } from "@/components/Cards";
 import { Enso, InkStroke, SEASON_LABEL, SeasonalParticles, seasonOf } from "@/components/Japan";
 import { Magnetic, SplitWords } from "@/components/motion";
 import { Chip } from "@/components/ui";
+import { NextTrip } from "@/components/NextTrip";
 import { Rail } from "@/components/Rail";
 import { selectMemories, selectSettings, useStore } from "@/lib/store";
 
@@ -55,6 +56,7 @@ export default function Discover() {
 
   return (
     <div className="space-y-20 md:space-y-28">
+      <NextTrip />
       {/* Hero */}
       <section className="relative">
         <div className="aurora pointer-events-none absolute -inset-x-20 -top-20 bottom-0 -z-10" aria-hidden />

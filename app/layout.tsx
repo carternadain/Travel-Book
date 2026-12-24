@@ -1,6 +1,7 @@
 import type { Metadata, Viewport } from "next";
 import { Inter, Shippori_Mincho } from "next/font/google";
 import { Nav } from "@/components/Nav";
+import { Offline } from "@/components/Offline";
 import { Providers } from "@/components/Providers";
 import { ScrollProgress } from "@/components/motion";
 import { Seigaiha } from "@/components/Japan";
@@ -30,6 +31,7 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
     <html lang="en" className={`${inter.variable} ${mincho.variable}`}>
       <body className="grain min-h-dvh">
         <Providers>
+          <Offline />
           <ScrollProgress />
           <Nav />
           <main className="mx-auto w-full max-w-6xl px-4 pb-8 pt-4 sm:px-6 md:pt-24">{children}</main>
@@ -44,7 +46,7 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
             <a className="underline underline-offset-2 hover:text-dim" href="https://commons.wikimedia.org" target="_blank" rel="noreferrer">
               Wikimedia Commons
             </a>{" "}
-            and Wikipedia contributors, used under their free licences (mostly CC BY-SA). Maps © OpenStreetMap, CARTO.
+            and Wikipedia contributors, used under their free licences (mostly CC BY-SA). Maps © OpenStreetMap contributors.
             Weather by Open-Meteo.
               </p>
             </div>

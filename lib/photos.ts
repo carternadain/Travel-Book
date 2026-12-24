@@ -54,6 +54,10 @@ export async function deletePhoto(id: string) {
   await tx("readwrite", (s) => s.delete(id));
 }
 
+export async function putPhoto(id: string, blob: Blob) {
+  await tx("readwrite", (s) => s.put(blob, id));
+}
+
 const urls = new Map<string, string>();
 
 export function usePhotoURL(id: string | undefined) {

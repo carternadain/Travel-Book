@@ -226,7 +226,12 @@ body {
   .shimmer::after, .skeleton, .aurora { animation: none; }
 }
 
-/* Leaflet: match the theme */
+/* Leaflet: match the theme. Tiles are softened to sit with the paper palette, and
+   inverted (hue kept) at night so the map isn't a white slab. */
+.map-tiles { filter: sepia(0.18) saturate(0.75) contrast(0.96); }
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) .map-tiles { filter: invert(1) hue-rotate(180deg) saturate(0.5) brightness(0.95) contrast(0.88); }
+}
 .leaflet-container {
   isolation: isolate;
   z-index: 0;

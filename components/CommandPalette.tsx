@@ -4,7 +4,7 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { useRouter } from "next/navigation";
 import { AnimatePresence, motion } from "motion/react";
-import { ArrowRight, BookHeart, Car, Compass, CornerDownLeft, ListChecks, Plane, Search, Sparkles, Tent } from "lucide-react";
+import { ArrowRight, BookHeart, Car, Compass, CornerDownLeft, ListChecks, Luggage, Plane, Search, Sparkles, Tent } from "lucide-react";
 import { DESTINATIONS } from "@/lib/data";
 import { fmtHours } from "@/lib/planner";
 import { Flag } from "./Flag";
@@ -28,6 +28,7 @@ const PAGES: Item[] = [
   { id: "p-discover", title: "Discover", sub: "Globe, wonders, what's in season", href: "/", group: "Pages", icon: <Compass size={16} />, haystack: "home discover" },
   { id: "p-weekends", title: "Weekend getaways", sub: "Drives & short flights from Phoenix", href: "/weekends", group: "Pages", icon: <Tent size={16} />, haystack: "weekend getaway short trip" },
   { id: "p-plan", title: "Plan a trip", sub: "Build an itinerary & price it", href: "/plan", group: "Pages", icon: <Sparkles size={16} />, haystack: "plan planner itinerary" },
+  { id: "p-trips", title: "My trips", sub: "Day plans, bookings, budget & phrasebook", href: "/trips", group: "Pages", icon: <Luggage size={16} />, haystack: "my trips bookings budget money packing currency phrasebook calendar" },
   { id: "p-surprise", title: "Surprise me", sub: "Roll the dice on a big trip", href: "/plan?surprise=1", group: "Pages", icon: <Sparkles size={16} />, haystack: "random surprise dice" },
   { id: "p-bucket", title: "Bucket list", sub: "40 must-see places", href: "/bucket", group: "Pages", icon: <ListChecks size={16} />, haystack: "bucket list wonders" },
   { id: "p-memories", title: "Memory book", sub: "Your trips, photos & wishlist", href: "/memories", group: "Pages", icon: <BookHeart size={16} />, haystack: "memories photos wishlist" },

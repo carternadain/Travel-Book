@@ -7,10 +7,19 @@ your photos.
 
 - **Discover:** an interactive 3D globe of the bucket list and where you've been, *Where to go in [month]*, a weekend-getaway rail, and hidden gems
 - **Weekends:** 17 Fri–Sun escapes from Phoenix: 11 hidden-gem drives (Bisbee, Jerome, Joshua Tree, Rocky Point…) and 6 short nonstop flights (Santa Fe, Durango, Catalina, Big Sur, Todos Santos, Tequila). Live forecast for this weekend, a "best bet" pick, moon phase for dark-sky trips, drive/fly and vibe filters, and a map
+- **My trips:** turn any plan (or any city on Earth) into a real trip with dates. Each one has:
+  - *Days:* an editable plan with times, notes, a map, directions, a 16-day forecast, and well-known sights nearby from Wikipedia
+  - *Bookings:* flights, stays, cars, trains and tickets with one-tap copy of confirmation numbers
+  - *Money:* budget against actual spending, logged in any currency
+  - *To do:* a before-you-go list with due dates (bookings tick themselves off) and a packing list
+  - *Guide:* currency converter, local time, plugs, tipping, emergency numbers and a phrasebook you can show or play aloud
+
+  While you're away it opens on today's plan; afterwards it becomes pages in your memory book. Exports to any calendar app
+- **Offline:** once you've opened the built site, it works with no signal (not in `npm run dev`)
 - **Search:** ⌘K / Ctrl K (or `/`) jumps to any trip, weekend or page
 - **Plan:** "Surprise me" trip generator across 40+ trips (2–21 days, shareable links). You get a day-by-day itinerary, a route map, a cost breakdown with real ticket prices, last year's weather, a packing list built from that weather, and pre-filled flight/hotel links (or Google Maps on road trips)
 - **Bucket list:** 40 places to see before you die (the New 7 Wonders + 33 more icons), with continent filters and progress tracking. Tick one off and it goes into your memory book
-- **Memories:** polaroid scrapbook with photo uploads, notes, ratings, a map, a wishlist of saved trips with a countdown and a monthly savings target, and JSON backup/restore
+- **Memories:** polaroid scrapbook with photo uploads, notes, ratings, a map, a wishlist of saved trips with a countdown and a monthly savings target, and one-file backup/restore that includes your photos
 
 ## Where the numbers come from
 
@@ -20,7 +29,10 @@ your photos.
 | Exchange rates | [open.er-api.com](https://www.exchangerate-api.com/docs/free) | ✅ live |
 | Weather | [Open-Meteo](https://open-meteo.com) archive: real observations for that month last year | ✅ live |
 | Photos & descriptions | Wikipedia API | ✅ live |
-| Place search (memory book) | Open-Meteo geocoding | ✅ live |
+| City search | Open-Meteo geocoding | ✅ live |
+| Sights nearby | Wikipedia articles within 15 km, most-linked first, filtered to places people visit | ✅ live |
+| Maps | [OpenStreetMap](https://www.openstreetmap.org) tiles, fair-use for personal sites | ✅ live |
+| Emergency numbers | Wikipedia's list, checked Dec 2026 (`lib/countries.ts`) | Static, re-check before you go |
 | This weekend's forecast | [Open-Meteo](https://open-meteo.com) forecast, one batched request for every weekend spot | ✅ live |
 | Weekend fares from PHX | Researched nonstop round trips (Oct 2026), each linked to its source | Static |
 | Gas | AAA Arizona average ($4.75/gal, Oct 2026) at 27 mpg, split between two people; real road miles from Phoenix | Static |
@@ -64,4 +76,4 @@ Wikipedia page title used for photos), daily costs, and best months.
 
 ## Stack
 
-Next.js 15 (static export) · React 19 · Tailwind CSS v4 · Motion · cobe (WebGL globe) · Leaflet + CARTO tiles · lucide icons
+Next.js 15 (static export) · React 19 · Tailwind CSS v4 · Motion · cobe (WebGL globe) · Leaflet + OpenStreetMap tiles · lucide icons

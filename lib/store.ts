@@ -5,6 +5,7 @@
 
 import { useSyncExternalStore } from "react";
 import { SEED_MEMORIES, type Style } from "./data";
+import type { Journey } from "./journey";
 
 export type Memory = {
   id: string;
@@ -42,10 +43,11 @@ export type Settings = {
   currency: string;
 };
 
-type State = {
+export type State = {
   settings: Settings;
   memories: Memory[];
-  trips: SavedTrip[];
+  trips: SavedTrip[]; // wishlist ideas
+  journeys: Journey[]; // trips with real dates
 };
 
 const KEY = "tb-state-v1";
@@ -61,6 +63,7 @@ function seed(): State {
       createdAt: Date.now() - (SEED_MEMORIES.length - i) * 1000,
     })),
     trips: [],
+    journeys: [],
   };
 }
 
@@ -142,17 +145,33 @@ export const actions = {
     const s = load();
     save({ ...s, trips: s.trips.filter((x) => x.id !== id) });
   },
-  exportJSON(): string {
-    return JSON.stringify(load(), null, 2);
+  addJourney(j: Journey) {
+    const s = load();
+    save({ ...s, journeys: [j, ...s.journeys] });
   },
-  importJSON(json: string) {
-    const parsed = JSON.parse(json) as Partial<State>;
-    if (!Array.isArray(parsed.memories)) throw new Error("Not a Travel Book backup");
-    save({ ...seed(), ...parsed } as State);
+  updateJourney(id: string, fn: (j: Journey) => Journey) {
+    const s = load();
+    save({ ...s, journeys: s.journeys.map((j) => (j.id === id ? fn(j) : j)) });
+  },
+  deleteJourney(id: string) {
+    const s = load();
+    save({ ...s, journeys: s.journeys.filter((j) => j.id !== id) });
+  },
+  snapshot: (): State => load(),
+  /** Replace everything with a backup. Older backups without trips still load. */
+  restore(parsed: Partial<State>) {
+    save({
+      ...seed(),
+      settings: { ...seed().settings, ...parsed.settings },
+      memories: parsed.memories ?? [],
+      trips: parsed.trips ?? [],
+      journeys: parsed.journeys ?? [],
+    });
   },
 };
 
 // Stable empty-array selectors avoid re-render loops with useSyncExternalStore.
 export const selectMemories = (s: State) => s.memories;
 export const selectTrips = (s: State) => s.trips;
+export const selectJourneys = (s: State) => s.journeys;
 export const selectSettings = (s: State) => s.settings;

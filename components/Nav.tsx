@@ -4,7 +4,7 @@ import Link from "next/link";
 import { useEffect, useState } from "react";
 import { usePathname } from "next/navigation";
 import { motion } from "motion/react";
-import { BookHeart, Compass, ListChecks, Search, Sparkles, Tent } from "lucide-react";
+import { BookHeart, Compass, ListChecks, Luggage, Search, Sparkles, Tent } from "lucide-react";
 import { Hanko } from "./Japan";
 import { CommandPalette } from "./CommandPalette";
 
@@ -12,6 +12,7 @@ const TABS = [
   { href: "/", label: "Discover", short: "Discover", Icon: Compass },
   { href: "/weekends", label: "Weekends", short: "Weekends", Icon: Tent },
   { href: "/plan", label: "Plan", short: "Plan", Icon: Sparkles },
+  { href: "/trips", label: "My trips", short: "Trips", Icon: Luggage },
   { href: "/bucket", label: "Bucket list", short: "Bucket", Icon: ListChecks },
   { href: "/memories", label: "Memories", short: "Memories", Icon: BookHeart },
 ];

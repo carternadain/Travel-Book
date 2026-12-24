@@ -3,16 +3,17 @@
 import { Flag } from "./Flag";
 import dynamic from "next/dynamic";
 import { useEffect, useMemo, useRef, useState } from "react";
-import { useSearchParams } from "next/navigation";
+import { useRouter, useSearchParams } from "next/navigation";
 import { AnimatePresence, motion, useScroll, useTransform } from "motion/react";
 import {
-  CalendarDays, Check, CloudRain, Dices, ExternalLink, Heart, MapPin, Plane, Share2, Shuffle, Sparkles, Star, Sun, Thermometer,
+  CalendarDays, Check, CloudRain, Dices, ExternalLink, Heart, MapPin, Plane, Rocket, Share2, Shuffle, Sparkles, Star, Sun, Thermometer,
 } from "lucide-react";
 import { DESTINATIONS, HOME_AIRPORTS, INTERESTS, type Destination, type Interest, type Style } from "@/lib/data";
-import { buildTrip, MONTHS, MONTHS_LONG, rng, suggestDestination, type Trip } from "@/lib/planner";
+import { buildTrip, DEFAULT_INTERESTS, MONTHS, MONTHS_LONG, rng, suggestDestination, type Trip } from "@/lib/planner";
 import { nextWeekend, useClimate, useRates, useWiki } from "@/lib/live";
 import { actions, selectMemories, selectSettings, uid, useStore } from "@/lib/store";
 import { money } from "@/lib/format";
+import { journeyFromTrip } from "@/lib/journey";
 import { CostBreakdown } from "./CostBreakdown";
 import { DestinationPicker } from "./DestinationPicker";
 import { PackingList } from "./PackingList";
@@ -35,6 +36,7 @@ const CURRENCIES = ["USD", "EUR", "GBP", "CAD", "AUD", "MXN", "JPY", "KRW"];
 
 export function Planner() {
   const params = useSearchParams();
+  const router = useRouter();
   const settings = useStore(selectSettings);
   const memories = useStore(selectMemories);
   const rates = useRates();
@@ -43,7 +45,7 @@ export function Planner() {
   const [destId, setDestId] = useState<string>(DESTINATIONS[0].id);
   const [month, setMonth] = useState(5);
   const [days, setDays] = useState(9);
-  const [interests, setInterests] = useState<Interest[]>(["history", "nature", "food"]);
+  const [interests, setInterests] = useState<Interest[]>(DEFAULT_INTERESTS);
   const [seed, setSeed] = useState(1);
   const [saved, setSaved] = useState(false);
   const [rolling, setRolling] = useState(false);
@@ -259,6 +261,11 @@ export function Planner() {
               onShuffle={() => setSeed(Math.floor(Math.random() * 1e9))}
               shareUrl={`/plan?dest=${dest.id}&days=${days}&month=${month}&seed=${seed}`}
               onSurprise={() => surprise(false)}
+              onStart={() => {
+                const j = journeyFromTrip(trip);
+                actions.addJourney(j);
+                router.push(`/trips?id=${j.id}`);
+              }}
               onSave={() => {
                 actions.saveTrip({
                   id: uid(),
@@ -326,6 +333,7 @@ function TripResult({
   onShuffle,
   onSurprise,
   onSave,
+  onStart,
   shareUrl,
 }: {
   trip: Trip;
@@ -336,6 +344,7 @@ function TripResult({
   onShuffle: () => void;
   onSurprise: () => void;
   onSave: () => void;
+  onStart: () => void;
 }) {
   const { dest } = trip;
   const hero = dest.places[0];
@@ -397,11 +406,14 @@ function TripResult({
             {dest.pitch}
           </motion.p>
           <div className="mt-5 flex flex-wrap gap-2">
+            <Button onClick={onStart}>
+              <Rocket size={16} aria-hidden /> Make it a trip
+            </Button>
             <Button onClick={onSave} disabled={saved} className="!bg-white !text-black">
               <motion.span animate={saved ? { scale: [1, 1.5, 1] } : {}} transition={{ duration: 0.4 }}>
                 <Heart size={16} className={saved ? "fill-current text-accent" : ""} aria-hidden />
               </motion.span>
-              {saved ? "Saved to wishlist" : "Save trip"}
+              {saved ? "On your wishlist" : "Save for later"}
             </Button>
             <Button variant="soft" onClick={onShuffle} className="!bg-white/15 !text-white backdrop-blur hover:!bg-white/25">
               <Shuffle size={16} aria-hidden /> Shuffle stops
